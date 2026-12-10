@@ -82,10 +82,12 @@ func outcome(src string) string {
 //
 // The obvious repair — call the newer `support.ErrorExpect` and read
 // Row/Col off the struct — swaps one coupling for another AND does not
-// compile against the `support/go v0.3.1` this module pins, because that
-// function does not exist there. Green CI hid it: the shared polyglot-ci
-// workflow links the SIBLING checkout, where it does exist, so `go test`
-// passed in CI and failed for anyone building against the pinned release.
+// compile against the `support/go v0.3.1` this module then pinned,
+// because that function does not exist there. Green CI hid it: the shared
+// polyglot-ci workflow then linked the SIBLING checkout, where it does
+// exist, so `go test` passed in CI and failed for anyone building against
+// the pinned release. Since 10 December 2026 CI builds against the pinned
+// release as well (admin ADR-34).
 //
 // The cell format is this repo's own contract, documented in
 // test/AGENTS.md, so this repo reads it. No support version can change

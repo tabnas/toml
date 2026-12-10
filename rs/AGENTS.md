@@ -28,20 +28,15 @@ only covers what is specific to this crate.
 | `tests/common/mod.rs` | shared helpers: spec dir, repo dir, value and failure conversion, and a parse from a reader (`Pieces`, `outcome`, `same_from_reader`) |
 | `README.md` | the crate front page, prose-gated; its `rust` fences are doctests of this crate |
 
-Crate `tabnas-toml`, library `tabnas_toml`. The engine (`tabnas`), the
-jsonic core (`tabnas-jsonic`) and the fixture runner (`tabnas-support`,
-dev only) are **path dependencies on sibling checkouts**
-(`../../parser/rs`, `../../jsonic/rs`, `../../support/rs`). They are on
-crates.io, but the committed manifest names them by path alone, so there
-is no registry version to fall back on.
-
-A FOURTH checkout, `../../json/rs`, is needed and is named by no entry
-here: `tabnas-jsonic` takes the strict-JSON core as its own path
-dependency. Cargo reads the whole manifest graph before compiling, so
-without it every cargo command fails at `failed to get tabnas-json as a
-dependency of package tabnas-jsonic`. `ci/rust/run.sh` checks all four,
-and `the_setup_instructions_name_every_sibling_checkout` in
-`tests/toml_test.rs` holds both READMEs to the set the manifests imply.
+Crate `tabnas-toml`, library `tabnas_toml`. The engine (`tabnas`, the
+crates.io package `tabnas-parser`), the jsonic core (`tabnas-jsonic`,
+which takes the strict-JSON core, `tabnas-json`, in turn) and the
+fixture runner (`tabnas-support`, dev only) come from **crates.io**, at
+the versions `Cargo.lock` records: no checkout beside this repository is
+read. `the_setup_instructions_take_every_crate_from_crates_io` in
+`tests/toml_test.rs` holds the manifest to that, and both READMEs to
+naming every crate a consumer's own manifest needs, derived from this
+one.
 
 ```bash
 cargo build --all-targets
@@ -51,8 +46,8 @@ cargo fmt
 ```
 
 `make test-rs` from the repository root is the fast loop; `ci/rust/run.sh`
-is the full gate and adds `fmt --check`, the lockfile check and the MSRV
-pin.
+is the full gate and adds `fmt --check`, `--locked` on every command and
+the MSRV pin.
 
 ## THE BIG ONE: a table node is a PATH, not a reference
 

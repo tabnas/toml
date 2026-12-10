@@ -118,12 +118,15 @@ their gap closed, so they were re-attributed rather than deleted. A row
 whose number changes is not automatically a row that has served its
 purpose.
 
-**Measure against the sibling checkouts.** The shared `polyglot-ci`
-workflow clones each `tabnas` dependency and wires a `go work use` / npm
-symlink over it, so these suites run against `parser`'s `main` — not the
-version `go/go.mod` and `ts/package.json` pin. Numbers measured against the
-published pin are for a build nothing runs. `admin/scripts/link.sh` sets
-this up locally.
+**Measure against the published releases.** Every suite, CI's included,
+runs against the releases that `go/go.mod`, `rs/Cargo.lock` and a fresh
+install of `ts/package.json` resolve, from the registries: the shared
+`polyglot-ci` workflow clones and links no other repository (admin
+ADR-34). Until 10 December 2026 it cloned each `tabnas` dependency and
+wired a `go work use` / npm symlink over it, so the suites ran against
+`parser`'s `main`, and the measurements recorded before then were taken
+against sibling checkouts. A number measured against a checkout that
+`admin/scripts/link.sh` wired in is for local work only.
 
 This repo had **never been probed cross-runtime** beyond its fixtures: the
 fleet probe assumed one Go plugin surface and this repo exports the other,

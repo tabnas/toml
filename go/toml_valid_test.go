@@ -250,14 +250,15 @@ func TestTomlValid(t *testing.T) {
 func TestTomlInvalid(t *testing.T) {
 	want := readConformance(t, "go")
 
-	// THE COUNTS DEPEND ON WHICH ENGINE IS LINKED, and two are in play.
+	// THE COUNTS DEPEND ON THE ENGINE, and go.mod names the one in play.
 	//
-	// The shared polyglot-ci workflow clones each tabnas dependency and
-	// wires `go work use` over it, so CI measures against parser's `main`.
-	// A plain `go test` measures against the `v0.8.10` go.mod pins. Those
-	// are different engines until the release wave re-pins, and they give
-	// different answers here — so a single recorded number is wrong for
-	// one of the two builds, whichever number is chosen.
+	// Every build, CI's included, takes the engine go.mod pins from the
+	// module proxy (admin ADR-34). Until 10 December 2026 the shared
+	// polyglot-ci workflow cloned each tabnas dependency and wired
+	// `go work use` over it, so CI measured against parser's `main` while
+	// a plain `go test` measured against the pin, and the two engines gave
+	// different answers here: this test asked the engine which one it was,
+	// and expected eight more refusals from an engine without the repair.
 	//
 	// The whole difference is parser audit item P1: its text matcher used
 	// to end a text run at a string quote, which made the STRING matcher
@@ -265,17 +266,15 @@ func TestTomlInvalid(t *testing.T) {
 	// always accepted. That refusal was the defect, not a conformance
 	// check, so the count is LOWER on the repaired engine.
 	//
-	// conformance.tsv records the repaired number. Rather than guess which
-	// engine is linked, ask it the one question the difference turns on.
-	// `s = a"` is the exact shape: unquoted text, then a quote.
+	// conformance.tsv records the repaired number, and the engine go.mod
+	// pins carries the repair, so the one engine in play is asked the one
+	// question the difference turns on. `s = a"` is the exact shape:
+	// unquoted text, then a quote. A refusal means the pin has moved to an
+	// engine without P1, which is a regression, not a second expectation.
 	if _, err := Parse(`s = a"`); err != nil {
-		want.rejected += 8
-		want.diagnosed += 8
-		t.Logf("linked engine still ends a text run at a quote (parser P1 "+
-			"absent): expecting %d/%d, which is conformance.tsv's number "+
-			"plus the eight string/no-open documents that defect refuses. "+
-			"This branch disappears when go.mod re-pins to a released "+
-			"engine carrying P1.", want.rejected, want.diagnosed)
+		t.Fatalf("the engine go.mod pins ends a text run at a quote (parser "+
+			"P1 absent): %v; conformance.tsv records the counts of an "+
+			"engine that carries P1", err)
 	}
 
 	root := filepath.Join(ensureCorpus(t), "tests", "invalid")

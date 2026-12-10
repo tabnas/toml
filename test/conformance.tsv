@@ -167,16 +167,18 @@ runtime	total	rejected	diagnosed	crashes
 # register item. "We align with TypeScript" and "we are correct" are different
 # claims, and this is where they come apart.
 #
-# MEASURE AGAINST THE SIBLING CHECKOUTS, NOT THE PINNED RELEASE
+# MEASURE AGAINST THE PUBLISHED RELEASES THE MANIFESTS NAME
 #
-# The shared polyglot-ci workflow clones each tabnas dependency and wires a
-# `go work use` / npm symlink over it, so these suites run against parser's
-# `main` — NOT the release that go/go.mod and ts/package.json pin. A number
-# taken against the published pin is for a build the gate never runs, on
-# the days the two builds agree (2026-10-02, below) as on the days they do
-# not (while the pin was v0.8.10, it gave go=234). Use admin/scripts/link.sh
-# (or a go.work over the siblings) before re-measuring, and write down what
-# the numbers were measured against.
+# Every suite, CI's included, runs against the releases that go/go.mod,
+# rs/Cargo.lock and a fresh install of ts/package.json resolve, from the
+# registries: the shared polyglot-ci workflow clones and links no other
+# repository (admin ADR-34). Until 10 December 2026 it cloned each tabnas
+# dependency and wired a `go work use` / npm symlink over it, so the suites
+# ran against parser's `main`, and the measurements below up to that date
+# were taken against the sibling checkouts, as the gate then ran (while
+# the go.mod pin was v0.8.10, the pin gave go=234). Re-measure without
+# admin/scripts/link.sh's wiring, and write down what the numbers were
+# measured against.
 #
 # THE rust ROW REPRODUCES THE ts ROW, WHICH IS THE POINT
 #
@@ -216,6 +218,12 @@ runtime	total	rejected	diagnosed	crashes
 # debug 0bdcc3e): ts 316/316/0, go 318/318/0, rust 316/316/0, the three
 # rows below. The published pins (`GOWORK=off go test`) give go the same
 # 318/318/0.
+#
+# RE-MEASURED 2026-12-10 IN EVERY RUNTIME against the published releases
+# the manifests name, with no sibling checkout: parser 0.12.22, jsonic
+# 0.7.12, json 0.5.21, support 0.3.9 (go/go.mod, rs/Cargo.lock and a fresh
+# `npm install` in ts/). ts 316/316/0, go 318/318/0, rust 316/316/0: the
+# three rows below, unchanged.
 ts	509	316	316	0
 go	509	318	318	0
 rust	509	316	316	0

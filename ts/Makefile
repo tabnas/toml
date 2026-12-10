@@ -32,7 +32,7 @@ test-go:
 clean-go:
 	cd ../go && go clean -cache
 
-# Rust (the crate in ../rs; the engine is a sibling checkout)
+# Rust (the crate in ../rs; its dependencies come from crates.io)
 #
 # `embed` first, as build-go has it and as npm's own `build` script gives
 # build-ts. rs/src/lib.rs carries the grammar as GRAMMAR_TEXT, the same
