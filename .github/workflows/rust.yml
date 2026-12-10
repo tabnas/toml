@@ -51,27 +51,7 @@ jobs:
   rust:
     runs-on: ubuntu-latest
     steps:
-      # Checked out into a NAMED directory. rs/Cargo.toml takes the
-      # engine as `path = "../../parser/rs"` (and the jsonic base grammar
-      # and the fixture runner the same way), which resolves relative to
-      # rs/, so the siblings have to sit beside this checkout rather than
-      # inside it. A bare `actions/checkout` into the workspace root
-      # leaves nowhere for them to go.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          path: toml
-
-      # Sibling main, not a release: rs/Cargo.toml names these crates by
-      # path (they are on crates.io, but the committed manifest stays
-      # path-only), so this is the only resolution there is. It is also the
-      # one CI already uses for Go, so both ports are measured against the
-      # same engine.
-      - name: Clone the sibling crates
-        run: |
-          git clone --depth 1 https://github.com/tabnas/parser.git parser
-          git clone --depth 1 https://github.com/tabnas/json.git json
-          git clone --depth 1 https://github.com/tabnas/jsonic.git jsonic
-          git clone --depth 1 https://github.com/tabnas/support.git support
 
       # Pinned to the MSRV in rs/Cargo.toml rather than to `stable`, so
       # this fails on a change that needs a newer compiler instead of
@@ -96,9 +76,12 @@ jobs:
       # step only makes the network failure legible on its own line
       # instead of inside a test report.
       - name: Fetch the toml-test corpus
-        run: bash toml/scripts/fetch-toml-test.sh
+        run: bash scripts/fetch-toml-test.sh
 
       # Everything else lives in the script so this file and a
-      # contributor's local run cannot say different things.
+      # contributor's local run cannot say different things. Every
+      # dependency comes from crates.io, at the version rs/Cargo.lock
+      # records, as a consumer of the crate gets it: no repository is
+      # cloned in place of a dependency.
       - name: Rust gate
-        run: toml/ci/rust/run.sh
+        run: ci/rust/run.sh

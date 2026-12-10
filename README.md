@@ -46,24 +46,10 @@ project does not need a checkout of any of them:
 cargo add tabnas-toml tabnas-jsonic tabnas-parser
 ```
 
-To build from source instead, the way this repository does, take the
-engine and the jsonic core as path dependencies. Clone
-`https://github.com/tabnas/parser`, `https://github.com/tabnas/jsonic`
-and `https://github.com/tabnas/json` beside this repository, then point
-at three of them:
-
-```toml
-[dependencies]
-tabnas-toml = { path = "../toml/rs" }
-tabnas-jsonic = { path = "../jsonic/rs" }
-tabnas = { package = "tabnas-parser", path = "../parser/rs" }
-```
-
-`json` carries no entry of its own: it is how `tabnas-jsonic` reaches
-the strict-JSON core, at its own `../../json/rs`. Cargo reads every
-manifest in the graph before it compiles anything, so a checkout without
-it fails at `tabnas-json` while resolving, not at a missing item in some
-later build.
+This repository's own `rs/Cargo.toml` takes the engine and the jsonic
+core from crates.io the same way, and `tabnas-jsonic` brings the
+strict-JSON core, `tabnas-json`, with it, so a clone of this repository
+builds on its own.
 
 ## One tiny example
 

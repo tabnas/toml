@@ -910,13 +910,28 @@ fn the_rust_build_targets_embed_the_grammar_first() {
 
 // --- the setup instructions ---------------------------------------------
 
-/// The sibling checkouts named in `[dependencies]` or `[dev-dependencies]`
-/// of one manifest, as bare repository names: `path = "../../jsonic/rs"`
-/// reads as `jsonic`.
-fn siblings_of(manifest: &std::path::Path, section: &str) -> Vec<String> {
-    let text = std::fs::read_to_string(manifest)
-        .unwrap_or_else(|error| panic!("read {}: {error}", manifest.display()));
-    let mut names = Vec::new();
+/// One entry of a manifest's dependency table: its key, the package it
+/// names (`package = "..."` where it renames, else the key), and the
+/// `version` and `path` it gives, if any.
+#[derive(Debug)]
+struct Entry {
+    key: String,
+    package: String,
+    version: Option<String>,
+    path: Option<String>,
+}
+
+/// The entries of one table (`dependencies` or `dev-dependencies`) of a
+/// manifest's text, in the two forms the manifest and the pages write:
+/// `name = "1.2"` and `name = { ... }`, each on one line.
+fn entries_of(text: &str, section: &str) -> Vec<Entry> {
+    let field = |body: &str, name: &str| {
+        body.split(',').find_map(|part| {
+            let (key, value) = part.split_once('=')?;
+            (key.trim() == name).then(|| value.trim().trim_matches('"').to_string())
+        })
+    };
+    let mut entries = Vec::new();
     let mut inside = false;
     for line in text.lines() {
         let line = line.trim();
@@ -924,99 +939,212 @@ fn siblings_of(manifest: &std::path::Path, section: &str) -> Vec<String> {
             inside = line == format!("[{section}]");
             continue;
         }
-        let Some(rest) = line.split("path = \"").nth(1) else {
+        if !inside || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
             continue;
         };
-        let Some(path) = rest.split('"').next() else {
-            continue;
-        };
-        if inside {
-            if let Some(name) = path
-                .strip_prefix("../../")
-                .and_then(|tail| tail.strip_suffix("/rs"))
-            {
-                names.push(name.to_string());
+        let key = key.trim().to_string();
+        let value = value.trim();
+        entries.push(match value.strip_prefix('{') {
+            Some(rest) => {
+                let body = rest.rsplit_once('}').map_or(rest, |(body, _)| body);
+                Entry {
+                    package: field(body, "package").unwrap_or_else(|| key.clone()),
+                    version: field(body, "version"),
+                    path: field(body, "path"),
+                    key,
+                }
             }
-        }
+            None => Entry {
+                package: key.clone(),
+                version: value.split('"').nth(1).map(str::to_string),
+                path: None,
+                key,
+            },
+        });
     }
-    names
+    entries
 }
 
-/// Every sibling checkout a build needs, transitively, because a path
-/// dependency of a path dependency is just as required as a direct one.
-fn required_siblings(repo: &std::path::Path, section: &str) -> Vec<String> {
-    let mut found: Vec<String> = Vec::new();
-    let mut queue = siblings_of(&repo.join("rs").join("Cargo.toml"), section);
-    while let Some(name) = queue.pop() {
-        if found.contains(&name) {
-            continue;
+/// `[package]` `version` of a manifest's text.
+fn package_version(text: &str) -> String {
+    let mut inside = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            inside = line == "[package]";
+        } else if let Some(rest) = line.strip_prefix("version = ").filter(|_| inside) {
+            return rest.trim_matches('"').to_string();
         }
-        let manifest = repo
-            .parent()
-            .expect("the repository has a parent directory")
-            .join(&name)
-            .join("rs")
-            .join("Cargo.toml");
-        // Only a checkout that is actually present can be walked further.
-        // The gate in ci/rust/run.sh is what insists they all are.
-        if manifest.is_file() {
-            queue.extend(siblings_of(&manifest, "dependencies"));
-        }
-        found.push(name);
     }
-    found.sort();
-    found
+    panic!("the manifest has no [package] version");
 }
 
-/// Both Rust setup sections name every sibling checkout the build needs.
+/// Whether a caret requirement (`"0.7"`, `"0.7.12"`, cargo's default)
+/// admits a version: the leftmost non-zero part may not move, and the
+/// parts after it may only rise.
+fn caret_admits(requirement: &str, version: &str) -> bool {
+    let numbers = |text: &str| -> Vec<u64> {
+        text.split('.')
+            .map(|part| {
+                part.parse()
+                    .unwrap_or_else(|_| panic!("`{text}` is not a plain version"))
+            })
+            .collect()
+    };
+    let (want, have) = (numbers(requirement), numbers(version));
+    assert_eq!(have.len(), 3, "`{version}` is not MAJOR.MINOR.PATCH");
+    let fixed = want
+        .iter()
+        .position(|&part| 0 != part)
+        .unwrap_or(want.len() - 1);
+    want[..=fixed] == have[..=fixed] && have[fixed + 1..] >= want[fixed + 1..]
+}
+
+/// The `## Install` section of a page, up to the next `## ` heading.
+fn install_section(text: &str) -> &str {
+    let start = text
+        .find("\n## Install")
+        .expect("the page has an Install section")
+        + 1;
+    let rest = &text[start..];
+    &rest[..rest.find("\n## ").unwrap_or(rest.len())]
+}
+
+/// Whether a text names a crate as a whole word: `tabnas-jsonic` does
+/// not name `tabnas-json`.
+fn names_crate(text: &str, name: &str) -> bool {
+    let part = |c: char| c.is_ascii_alphanumeric() || '-' == c || '_' == c;
+    text.match_indices(name).any(|(at, _)| {
+        !text[..at].chars().next_back().is_some_and(part)
+            && !text[at + name.len()..].chars().next().is_some_and(part)
+    })
+}
+
+/// Both Rust setup sections take every crate from crates.io, and name
+/// every crate the examples need.
 ///
-/// `tabnas-jsonic` takes the strict-JSON core as its OWN path dependency
-/// on `../../json/rs`, and cargo reads every manifest in the graph before
-/// it compiles anything, so a reader who cloned only the siblings the two
-/// pages used to name got `failed to get tabnas-json as a dependency of
-/// package tabnas-jsonic` and never reached an example. Deriving the list
-/// from the manifests rather than restating it is what keeps the pages
-/// right the next time a sibling gains one.
+/// Until 10 December 2026 the manifest took the engine, the jsonic core
+/// and the fixture runner by path from sibling checkouts, and this test
+/// held both pages to naming every checkout that build needed: the
+/// jsonic core took the strict-JSON core by its own path, so a reader who
+/// cloned only the siblings the two pages used to name got `failed to get
+/// tabnas-json as a dependency of package tabnas-jsonic` and never
+/// reached an example. Every dependency is now a crates.io release
+/// (admin ADR-34), so the pages name no repository to clone. What they
+/// must still get right is the list a reader's own manifest needs: a
+/// crate's dependencies are not passed on to its dependents, so the
+/// examples need every tabnas crate this one depends on directly.
+/// Deriving that list from the manifest rather than restating it is what
+/// keeps the pages right the next time the crate gains a dependency.
 #[test]
-fn the_setup_instructions_name_every_sibling_checkout() {
+fn the_setup_instructions_take_every_crate_from_crates_io() {
     let repo = repo_dir();
-    let build = required_siblings(&repo, "dependencies");
+    let read = |page: &str| {
+        let path = repo.join(page);
+        std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+    };
+    let manifest = read("rs/Cargo.toml");
+
+    // A tabnas crate lives in a repository of its own, so the manifest
+    // takes each one by its crates.io version, never by a path.
+    let tabnas = |section: &str| -> Vec<(String, String)> {
+        entries_of(&manifest, section)
+            .into_iter()
+            .filter(|entry| entry.package.starts_with("tabnas"))
+            .map(|entry| {
+                assert!(
+                    entry.path.is_none(),
+                    "rs/Cargo.toml takes {} by path from another repository; a \
+                     committed manifest names a published version (admin ADR-34)",
+                    entry.key
+                );
+                let version = entry.version.unwrap_or_else(|| {
+                    panic!("rs/Cargo.toml gives {} no crates.io version", entry.key)
+                });
+                (entry.package, version)
+            })
+            .collect()
+    };
+    let mut needed = tabnas("dependencies");
     assert!(
-        build.contains(&"json".to_string()),
-        "expected the JSON core among the build siblings, got {build:?}"
+        needed.iter().any(|(package, _)| "tabnas-jsonic" == package),
+        "expected the jsonic core among the build crates, got {needed:?}"
     );
+    needed.push(("tabnas-toml".to_string(), package_version(&manifest)));
 
     for page in ["README.md", "rs/README.md"] {
-        let path = repo.join(page);
-        let text = std::fs::read_to_string(&path)
-            .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
-        for name in &build {
-            let named = format!("github.com/tabnas/{name}");
-            // `tabnas/jsonic` contains `tabnas/json`, so the mention has
-            // to end where the name does.
+        let text = read(page);
+        let install = install_section(&text);
+        // `go get github.com/tabnas/toml/go` names a module, not a
+        // repository to clone, so only a URL counts.
+        assert!(
+            !install.contains("https://github.com/tabnas/"),
+            "{page}'s Install section links a tabnas repository, as though a \
+             reader had one to clone; every crate comes from crates.io"
+        );
+        for (package, _) in &needed {
             assert!(
-                text.match_indices(&named).any(|(at, _)| {
-                    text[at + named.len()..]
-                        .chars()
-                        .next()
-                        .is_none_or(|next| !next.is_ascii_alphanumeric() && '-' != next)
-                }),
-                "{page} does not tell the reader to clone {named}, \
-                 which the build needs: siblings {build:?}"
+                names_crate(install, package),
+                "{page}'s Install section does not name {package}, which the \
+                 examples need: {needed:?}"
             );
+        }
+        // A manifest the section shows gives each crate a crates.io
+        // version that admits the one this repository builds against.
+        for fence in install.split("```toml").skip(1) {
+            let fence = fence.split("```").next().unwrap_or_default();
+            for entry in entries_of(fence, "dependencies") {
+                assert!(
+                    entry.path.is_none(),
+                    "{page} takes {} by path; every crate comes from crates.io",
+                    entry.key
+                );
+                let requirement = entry
+                    .version
+                    .unwrap_or_else(|| panic!("{page} gives {} no version", entry.key));
+                if let Some((_, version)) = needed.iter().find(|(name, _)| *name == entry.package) {
+                    assert!(
+                        caret_admits(&requirement, version),
+                        "{page} asks for {} \"{requirement}\", which does not admit \
+                         {version}, the version this repository builds against",
+                        entry.package
+                    );
+                }
+            }
         }
     }
 
     // The fixture runner is a development dependency, so only the crate's
     // own page promises it.
-    let test_only = required_siblings(&repo, "dev-dependencies");
-    let path = repo.join("rs").join("README.md");
-    let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
-    for name in &test_only {
+    let test_only = tabnas("dev-dependencies");
+    assert!(
+        !test_only.is_empty(),
+        "expected the fixture runner among the dev-dependencies"
+    );
+    let text = read("rs/README.md");
+    for (package, _) in &test_only {
         assert!(
-            text.contains(&format!("github.com/tabnas/{name}")),
-            "rs/README.md does not name the test-only sibling {name}"
+            names_crate(&text, package),
+            "rs/README.md does not name the test-only crate {package}"
         );
     }
+}
+
+#[test]
+fn caret_admits_reads_cargos_default_requirement() {
+    assert!(caret_admits("0.7", "0.7.12"));
+    assert!(caret_admits("0.7.12", "0.7.12"));
+    assert!(caret_admits("0.7.3", "0.7.12"));
+    assert!(!caret_admits("0.7.13", "0.7.12"));
+    assert!(!caret_admits("0.6", "0.7.12"));
+    assert!(!caret_admits("0.8", "0.7.12"));
+    assert!(caret_admits("1.2", "1.9.0"));
+    assert!(!caret_admits("1.2", "2.0.0"));
+    assert!(!caret_admits("1.2.5", "1.2.4"));
+    assert!(caret_admits("0.0.3", "0.0.3"));
+    assert!(!caret_admits("0.0.3", "0.0.4"));
 }

@@ -46,11 +46,13 @@ input	ts	go	rust	why
 # deleted — same rows, different reason, and the reason is now the argued
 # and permanent one instead of a repairable defect.
 #
-# MEASURED against the SIBLING CHECKOUTS, which is what CI tests: the
-# shared polyglot-ci workflow clones each tabnas dependency and wires a
-# `go work use` / npm symlink over it, so this repo's suites run against
-# parser's `main`, NOT the `v0.8.10` its go.mod pins. Measuring against the
-# published pin gives different numbers and is not what the gate will see.
+# MEASURED against the SIBLING CHECKOUTS, which is what CI then tested:
+# the shared polyglot-ci workflow cloned each tabnas dependency and wired
+# a `go work use` / npm symlink over it, so this repo's suites ran against
+# parser's `main`, NOT the `v0.8.10` its go.mod then pinned. Since
+# 10 December 2026 every suite runs against the published releases the
+# manifests name (admin ADR-34), and these two rows hold there unchanged,
+# on parser 0.12.22 and jsonic 0.7.12 in every runtime.
 ["😀" 1]	ERROR:unexpected@1:6	ERROR:unexpected@1:5	ERROR:unexpected@1:5	astral column unit — permanent
 ["ab😀cd" 1]	ERROR:unexpected@1:10	ERROR:unexpected@1:9	ERROR:unexpected@1:9	astral column unit — permanent
 #

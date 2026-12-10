@@ -78,7 +78,8 @@ function outcome(src: string): string {
 // against the PUBLISHED `@tabnas/support`, which does not export it
 // (0.3.2 has `errorCode` only, and its `errorCode` still returns the
 // position attached). Green CI hid it: the shared polyglot-ci workflow
-// symlinks the SIBLING checkout, where the function exists.
+// then symlinked the SIBLING checkout, where the function exists. Since
+// 10 December 2026 CI installs the published packages (admin ADR-34).
 //
 // The cell format is this repo's own contract, documented in
 // test/AGENTS.md, so this repo reads it. No support version can change
